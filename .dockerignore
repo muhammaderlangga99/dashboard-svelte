@@ -1,0 +1,12 @@
+node_modules
+.svelte-kit
+build
+.git
+.gitignore
+%LOCALAPPDATA%
+npm-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
