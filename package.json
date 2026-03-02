@@ -28,6 +28,7 @@
 		"clsx": "^2.1.1",
 		"drizzle-kit": "^0.31.9",
 		"mode-watcher": "^1.1.0",
+		"playwright": "^1.58.2",
 		"svelte": "^5.51.0",
 		"svelte-check": "^4.3.6",
 		"svelte-sonner": "^1.0.7",
@@ -41,6 +42,7 @@
 	"dependencies": {
 		"drizzle-orm": "^0.45.1",
 		"mysql2": "^3.17.4",
+		"redis": "^5.11.0",
 		"zod": "^4.3.6"
 	}
 }

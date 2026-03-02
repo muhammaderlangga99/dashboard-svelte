@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
+	import { ArrowLeft, LogOut } from '@lucide/svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -40,6 +41,15 @@
 		} | null;
 	};
 
+	type ApiEnvelope<T> = {
+		ok: boolean;
+		data: T | null;
+		error: {
+			code: string;
+			message: string;
+		} | null;
+	};
+
 	let users = $state<UserItem[]>([]);
 	let page = $state(1);
 	let pageSize = $state(10);
@@ -53,6 +63,40 @@
 	let createEmail = $state('');
 	let createRole = $state<'admin' | 'viewer'>('viewer');
 	let createPassword = $state('');
+	let creating = $state(false);
+	let mutatingUserIds = $state<Set<number>>(new Set());
+
+	async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T> | null> {
+		try {
+			return (await response.json()) as ApiEnvelope<T>;
+		} catch {
+			return null;
+		}
+	}
+
+	function resolveErrorMessage(
+		response: Response,
+		envelope: ApiEnvelope<unknown> | null,
+		fallback: string
+	): string {
+		if (envelope?.error?.message) {
+			return envelope.error.message;
+		}
+		if (!response.ok) {
+			return `${fallback} (HTTP ${response.status})`;
+		}
+		return fallback;
+	}
+
+	function setMutatingUser(userId: number, isMutating: boolean) {
+		const next = new Set(mutatingUserIds);
+		if (isMutating) {
+			next.add(userId);
+		} else {
+			next.delete(userId);
+		}
+		mutatingUserIds = next;
+	}
 
 	function setUrl() {
 		const params = new URLSearchParams();
@@ -75,9 +119,9 @@
 			}
 
 			const response = await fetch(`/api/users?${params.toString()}`);
-			const result: UsersResponse = await response.json();
-			if (!response.ok || !result.ok || !result.data) {
-				message = result.error?.message ?? 'Failed to load users.';
+			const result = await readEnvelope<UsersResponse['data']>(response);
+			if (!response.ok || !result?.ok || !result.data) {
+				message = resolveErrorMessage(response, result, 'Failed to load users.');
 				notify.error('Failed to load users', message);
 				return;
 			}
@@ -98,6 +142,7 @@
 
 	async function createUser() {
 		message = '';
+		creating = true;
 		try {
 			const response = await fetch('/api/users', {
 				method: 'POST',
@@ -109,9 +154,9 @@
 					password: createPassword
 				})
 			});
-			const result = await response.json();
-			if (!response.ok || !result.ok) {
-				message = result?.error?.message ?? 'Failed to create user.';
+			const result = await readEnvelope<Record<string, never>>(response);
+			if (!response.ok || !result?.ok) {
+				message = resolveErrorMessage(response, result, 'Failed to create user.');
 				notify.error('Failed to create user', message);
 				return;
 			}
@@ -125,11 +170,14 @@
 		} catch {
 			message = 'Network error while creating user.';
 			notify.error('Network error', message);
+		} finally {
+			creating = false;
 		}
 	}
 
 	async function updateUser(user: UserItem) {
 		message = '';
+		setMutatingUser(user.id, true);
 		try {
 			const response = await fetch(`/api/users/${user.id}`, {
 				method: 'PATCH',
@@ -141,9 +189,9 @@
 					password: user.password || ''
 				})
 			});
-			const result = await response.json();
-			if (!response.ok || !result.ok) {
-				message = result?.error?.message ?? 'Failed to update user.';
+			const result = await readEnvelope<Record<string, never>>(response);
+			if (!response.ok || !result?.ok) {
+				message = resolveErrorMessage(response, result, 'Failed to update user.');
 				notify.error('Failed to update user', message);
 				return;
 			}
@@ -153,16 +201,19 @@
 		} catch {
 			message = `Network error while updating user #${user.id}.`;
 			notify.error('Network error', message);
+		} finally {
+			setMutatingUser(user.id, false);
 		}
 	}
 
 	async function removeUser(userId: number) {
 		message = '';
+		setMutatingUser(userId, true);
 		try {
 			const response = await fetch(`/api/users/${userId}`, { method: 'DELETE' });
-			const result = await response.json();
-			if (!response.ok || !result.ok) {
-				message = result?.error?.message ?? 'Failed to delete user.';
+			const result = await readEnvelope<Record<string, never>>(response);
+			if (!response.ok || !result?.ok) {
+				message = resolveErrorMessage(response, result, 'Failed to delete user.');
 				notify.error('Failed to delete user', message);
 				return;
 			}
@@ -172,6 +223,8 @@
 		} catch {
 			message = `Network error while deleting user #${userId}.`;
 			notify.error('Network error', message);
+		} finally {
+			setMutatingUser(userId, false);
 		}
 	}
 
@@ -217,17 +270,34 @@
 	});
 </script>
 
-<main class="mx-auto w-full max-w-6xl space-y-6 px-6 py-10">
-	<header class="flex items-center justify-between">
-		<div>
-			<h1 class="text-2xl font-semibold">Users</h1>
-			<p class="text-sm text-muted-foreground">Manage dashboard users and access roles.</p>
+<div class="space-y-4">
+	<section class="rounded-2xl border bg-card p-3">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<div class="flex items-center gap-2">
+				<Button variant="outline" href="/dashboard" class="gap-2">
+					<ArrowLeft class="size-4" />
+					Back to Dashboard
+				</Button>
+				<Button type="button" variant="outline" class="gap-2" onclick={doLogout}>
+					<LogOut class="size-4" />
+					Logout
+				</Button>
+			</div>
+			<form class="flex flex-wrap items-center gap-2" onsubmit={onSearch}>
+				<Input bind:value={query} placeholder="Search name/email/role" class="w-[280px]" />
+				<Button type="submit" variant="outline">Search</Button>
+				<Button
+					type="button"
+					variant="ghost"
+					onclick={() => {
+						query = '';
+						page = 1;
+						void fetchUsers();
+					}}>Reset</Button
+				>
+			</form>
 		</div>
-		<div class="flex gap-2">
-			<Button variant="outline" href="/dashboard">Back to Dashboard</Button>
-			<Button type="button" variant="outline" onclick={doLogout}>Logout</Button>
-		</div>
-	</header>
+	</section>
 
 	{#if message}
 		<p class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -235,9 +305,9 @@
 		</p>
 	{/if}
 
-	<section class="rounded-lg border p-4">
-		<h2 class="mb-3 text-base font-medium">Create User</h2>
-		<form class="grid gap-3 md:grid-cols-5" onsubmit={onCreate}>
+	<section class="rounded-2xl border bg-card p-4">
+		<h2 class="mb-3 text-lg font-semibold">Create User</h2>
+		<form class="grid gap-3 lg:grid-cols-5" onsubmit={onCreate}>
 			<Input bind:value={createName} placeholder="Full name" required />
 			<Input bind:value={createEmail} type="email" placeholder="email@example.com" required />
 			<select bind:value={createRole} class="h-9 rounded-md border bg-transparent px-3 text-sm">
@@ -245,31 +315,17 @@
 				<option value="admin">admin</option>
 			</select>
 			<Input bind:value={createPassword} type="password" placeholder="Min 6 chars" required />
-			<Button type="submit">Create</Button>
+			<Button type="submit" disabled={creating}>{creating ? 'Creating...' : 'Create'}</Button>
 		</form>
 	</section>
 
-	<section class="rounded-lg border p-4">
+	<section class="rounded-2xl border bg-card p-4">
 		<div class="mb-3 flex items-center justify-between">
-			<h2 class="text-base font-medium">User List</h2>
+			<h2 class="text-lg font-semibold">User List</h2>
 			<Badge variant="secondary">{total} total</Badge>
 		</div>
 
-		<form class="mb-4 flex gap-2" onsubmit={onSearch}>
-			<Input bind:value={query} placeholder="Search name/email/role" />
-			<Button type="submit" variant="outline">Search</Button>
-			<Button
-				type="button"
-				variant="ghost"
-				onclick={() => {
-					query = '';
-					page = 1;
-					void fetchUsers();
-				}}>Reset</Button
-			>
-		</form>
-
-		<div class="overflow-x-auto">
+		<div class="overflow-x-auto rounded-xl border">
 			<Table>
 				<TableHeader>
 					<TableRow>
@@ -307,11 +363,21 @@
 								</TableCell>
 								<TableCell>
 									<div class="flex gap-2">
-										<Button type="button" variant="secondary" size="sm" onclick={() => updateUser(user)}
-											>Update</Button
+										<Button
+											type="button"
+											variant="secondary"
+											size="sm"
+											disabled={mutatingUserIds.has(user.id)}
+											onclick={() => updateUser(user)}
+											>{mutatingUserIds.has(user.id) ? 'Saving...' : 'Update'}</Button
 										>
-										<Button type="button" variant="destructive" size="sm" onclick={() => removeUser(user.id)}
-											>Delete</Button
+										<Button
+											type="button"
+											variant="destructive"
+											size="sm"
+											disabled={mutatingUserIds.has(user.id)}
+											onclick={() => removeUser(user.id)}
+											>{mutatingUserIds.has(user.id) ? 'Working...' : 'Delete'}</Button
 										>
 									</div>
 								</TableCell>
@@ -334,4 +400,4 @@
 			</div>
 		</div>
 	</section>
-</main>
+</div>

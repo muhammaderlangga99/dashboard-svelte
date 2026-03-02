@@ -26,7 +26,7 @@
 - `GET /api/auth/me`
   - API current-session user (`401` when unauthenticated).
 - `GET /api/users`
-  - Admin-only users list (supports `page`, `pageSize`, `q` query params).
+  - Admin-only users list (supports `page`, `pageSize`, `q` query params; cached in Redis with TTL).
 - `POST /api/users`
   - Admin-only create user.
 - `PATCH /api/users/:id`

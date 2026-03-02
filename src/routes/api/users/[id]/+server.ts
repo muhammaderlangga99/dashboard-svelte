@@ -4,6 +4,7 @@ import { err, ok } from '$lib/server/api/response';
 import { readPayload } from '$lib/server/api/body';
 import { deleteUser, updateUser } from '$lib/server/services/user.service';
 import { requireAdmin } from '$lib/server/api/guards';
+import { invalidateUsersListCache } from '$lib/server/cache/users-cache';
 
 const roleSchema = z.enum(['admin', 'viewer']);
 
@@ -66,6 +67,7 @@ export const PATCH: RequestHandler = async ({ locals, request, params }) => {
 		return err(500, 'INTERNAL_ERROR', 'Failed to update user.');
 	}
 
+	await invalidateUsersListCache();
 	return ok({ updated: true });
 };
 
@@ -92,5 +94,6 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 		return err(500, 'INTERNAL_ERROR', 'Failed to delete user.');
 	}
 
+	await invalidateUsersListCache();
 	return ok({ deleted: true });
 };

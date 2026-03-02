@@ -4,6 +4,11 @@ import { err, ok } from '$lib/server/api/response';
 import { readPayload } from '$lib/server/api/body';
 import { createUser, listUsers } from '$lib/server/services/user.service';
 import { requireAdmin } from '$lib/server/api/guards';
+import {
+	getUsersListCache,
+	invalidateUsersListCache,
+	setUsersListCache
+} from '$lib/server/cache/users-cache';
 
 const roleSchema = z.enum(['admin', 'viewer']);
 
@@ -23,9 +28,29 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
 	const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') ?? 10) || 10));
 	const query = (url.searchParams.get('q') ?? '').trim();
+	const cacheInput = { page, pageSize, query };
+
+	const cached = await getUsersListCache<{
+		items: Array<{
+			id: number;
+			name: string;
+			email: string;
+			role: 'admin' | 'viewer';
+			createdAt: string | Date;
+		}>;
+		meta: {
+			page: number;
+			pageSize: number;
+			total: number;
+			totalPages: number;
+		};
+	}>(cacheInput);
+	if (cached) {
+		return ok(cached);
+	}
 
 	const result = await listUsers({ page, pageSize, query });
-	return ok({
+	const responseData = {
 		items: result.rows,
 		meta: {
 			page,
@@ -33,7 +58,9 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 			total: result.total,
 			totalPages: result.totalPages
 		}
-	});
+	};
+	await setUsersListCache(cacheInput, responseData);
+	return ok(responseData);
 };
 
 export const POST: RequestHandler = async ({ locals, request }) => {
@@ -60,5 +87,6 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		return err(500, 'INTERNAL_ERROR', 'Failed to create user.');
 	}
 
+	await invalidateUsersListCache();
 	return ok({ created: true }, 201);
 };

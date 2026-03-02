@@ -29,7 +29,7 @@
 						<p class="text-sm text-muted-foreground">{subtitle}</p>
 					</div>
 
-					{#if notice}
+					{#if notice}	
 						<p class="rounded-full border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs text-emerald-700">
 							{notice}
 						</p>
@@ -51,3 +51,4 @@
 		</div>
 	</div>
 </div>
+	
