@@ -4,7 +4,6 @@
 	let { data, children } = $props();
 </script>
 
-<DashboardShell greetingName={data.user?.name ?? 'User'}>
+<DashboardShell greetingName={data.user?.name ?? 'User'} greetingEmail={data.user?.email ?? 'user@example.com'}>
 	{@render children()}
 </DashboardShell>
-

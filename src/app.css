@@ -122,3 +122,20 @@
     font-family: "Google Sans Flex", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
 }
+
+@keyframes sidebar-fade-in-left {
+	from {
+		opacity: 0;
+		transform: translateX(-28px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+
+@layer utilities {
+	.animate-sidebar-fade-in-left {
+		animation: sidebar-fade-in-left 280ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+}

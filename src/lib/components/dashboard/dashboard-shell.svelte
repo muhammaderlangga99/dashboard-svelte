@@ -10,16 +10,19 @@
 		ChevronDown
 	} from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { sidebarMenuGroups, type SidebarMenuItem } from '$lib/config/sidebar-menu';
 	import SidebarItemNode from '$lib/components/dashboard/sidebar-item-node.svelte';
 
 	type Props = {
 		greetingName?: string;
+		greetingEmail?: string;
 		children?: Snippet;
 	};
 
 	let {
 		greetingName = 'User',
+		greetingEmail = 'user@example.com',
 		children
 	}: Props =
 		$props();
@@ -107,6 +110,11 @@
 		await goto(href);
 	}
 
+	async function logout() {
+		await fetch('/api/auth/logout', { method: 'POST' });
+		await goto('/login');
+	}
+
 	const dateLabel = $derived(
 		new Intl.DateTimeFormat('en-US', {
 			weekday: 'long',
@@ -129,21 +137,23 @@
 </script>
 
 <div class="flex min-h-screen w-full bg-background text-foreground">
-	{#if mobileSidebarOpen}
-		<button
-			type="button"
-			class="fixed inset-0 z-30 bg-black/40 lg:hidden"
-			onclick={() => {
-				mobileSidebarOpen = false;
-			}}
-			aria-label="Close sidebar"
-		></button>
-	{/if}
+	<button
+		type="button"
+		class="fixed inset-0 z-30 bg-black/40 opacity-0 transition-opacity duration-300 ease-out pointer-events-none lg:hidden"
+		class:pointer-events-auto={mobileSidebarOpen}
+		class:opacity-100={mobileSidebarOpen}
+		onclick={() => {
+			mobileSidebarOpen = false;
+		}}
+		aria-label="Close sidebar"
+	></button>
 
 	<aside
-		class="fixed left-0 top-0 z-40 h-screen border-r bg-sidebar transition-[width,transform] duration-200 lg:sticky lg:translate-x-0"
+		class="fixed left-0 top-0 z-40 h-screen border-r bg-sidebar transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform lg:sticky lg:translate-x-0"
+		class:animate-sidebar-fade-in-left={mobileSidebarOpen}
 		class:w-[264px]={!sidebarCompact}
 		class:w-[88px]={sidebarCompact}
+		class:translate-x-0={mobileSidebarOpen}
 		class:-translate-x-full={!mobileSidebarOpen}
 	>
 		<div class="flex h-[100px] items-center justify-between px-4">
@@ -249,10 +259,36 @@
 					<p class="text-muted-foreground">{timeLabel} WIB</p>
 				</div>
 				<div class="flex items-center justify-end">
-					<Button type="button" variant="ghost" class="gap-1 px-2 text-sm sm:px-3">
-						<span class="truncate">Hi, {greetingName}!</span>
-						<ChevronDown class="size-4" />
-					</Button>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger
+							class="hover:bg-accent hover:text-accent-foreground inline-flex items-center gap-1 rounded-md px-2 py-2 text-sm transition sm:px-3"
+						>
+							<span class="truncate">Hi, {greetingName}!</span>
+							<ChevronDown class="size-4" />
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end" class="w-64">
+							<DropdownMenu.Label class="space-y-0.5">
+								<p class="text-sm font-semibold leading-tight">{greetingName}</p>
+								<p class="text-muted-foreground text-xs font-normal">{greetingEmail}</p>
+							</DropdownMenu.Label>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Item
+								onclick={() => {
+									void goto('/dashboard');
+								}}
+							>
+								Profile information
+							</DropdownMenu.Item>
+							<DropdownMenu.Item
+								class="text-destructive focus:text-destructive"
+								onclick={() => {
+									void logout();
+								}}
+							>
+								Logout
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
 				</div>
 			</div>
 		</header>
